@@ -1,0 +1,33 @@
+---
+title: "Banking Sector Update"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_knit$set(root.dir = getwd())
+library(tidyverse)
+library(knitr)
+df <- read_csv("../data/processed/bank_financials_clean.csv")
+latest_year <- max(df$Year)
+latest_data <- df %>% filter(Year == latest_year)
+```
+## Executive Summary
+
+This report analyzes Major US Banks (JPM, BAC, C, WFC) for the fiscal year `r latest_year`
+
+## Peer Benchmarking
+
+Comparing ROE, Net Margin, and Asset Turnover:
+
+```{r, echo=FALSE}
+knitr::include_graphics("../figures/peer_comparison.png")
+```
+
+## Financial Data
+
+```{r, echo=FALSE}
+kable(
+  latest_data %>% select(Ticker, TotalRevenue, NetIncome, ROE),
+  caption = "Key Financials"
+)
+```

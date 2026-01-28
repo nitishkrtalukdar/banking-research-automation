@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+venv/
+env/
+
+# R
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+
+# System
+.DS_Store
+
+# Generated Reports (Optional: Keep this if you want to show the HTML on GitHub)
+# reports/*.html
+
+# Data (Optional: usually we ignore raw data, but for a demo, keep it)
+# data/
