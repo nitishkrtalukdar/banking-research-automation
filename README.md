@@ -19,7 +19,13 @@ A fully automated "End-to-End" financial research pipeline that fetches live mar
 4.  **Report:** RMarkdown reads the processed data and renders `Banking_Sector_Weekly_Update.html`.
 
 ## 📊 Sample Output
-*(You can add a screenshot of your report here later)*
+*<img width="912" height="620" alt="image" src="https://github.com/user-attachments/assets/5e04c33c-d7b2-4481-a3df-467e69b6676f" />
+
+<img width="914" height="531" alt="image" src="https://github.com/user-attachments/assets/68620f8e-d647-44fd-9788-9ed85c25c699" />
+
+<img width="689" height="390" alt="image" src="https://github.com/user-attachments/assets/fbb9d2ae-c7cf-47f8-ab71-56324b589cfb" />
+
+*
 
 ## 💻 How to Run
 **Prerequisites:**
