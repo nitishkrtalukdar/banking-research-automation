@@ -1,33 +1,65 @@
 ---
-title: "Banking Sector Update"
-output: html_document
+title: "Deep-Dive Banking Analysis"
+output: 
+  html_document:
+    theme: flatly
+    toc: true
+    toc_float: true
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_knit$set(root.dir = getwd())
 library(tidyverse)
 library(knitr)
+library(scales)
+
+# Load Data
 df <- read_csv("../data/processed/bank_financials_clean.csv")
 latest_year <- max(df$Year)
 latest_data <- df %>% filter(Year == latest_year)
 ```
 ## Executive Summary
+This report provides a comprehensive financial analysis of Major US Banks (JPM, BAC, C, WFC) over the last 5 years. It evaluates performance across Profitability, Risk, and Operational Efficiency.
 
-This report analyzes Major US Banks (JPM, BAC, C, WFC) for the fiscal year `r latest_year`
+## 1. Profitability Analysis
+Return on Equity (ROE) measures how effectively management is using shareholders' capital. A rising trend indicates improving capital efficiency.
 
-## Peer Benchmarking
-
-Comparing ROE, Net Margin, and Asset Turnover:
-
-```{r, echo=FALSE}
-knitr::include_graphics("../figures/peer_comparison.png")
+```{r ,echo=FALSE }
+knitr::include_graphics("../figures/trend_comparison.png")
 ```
 
-## Financial Data
+## 2. Risk & Efficiency Matrix
+This scatter plot compares Operational Efficiency (X-Axis) against Financial Leverage (Y-Axis).
 
-```{r, echo=FALSE}
+Best Position: Bottom-Left (Low Cost, Safe Leverage).
+
+Risky Position: Top-Right (High Cost, High Debt).
+
+```{r ,echo=FALSE }
+knitr::include_graphics("../figures/risk_efficiency.png")
+```
+
+## 3. Detailed Financial Metrics (r latest_year)
+The table below breaks down the key drivers of value for the current fiscal year.
+
+EPS: Earnings Per Share (Profit available to each share).
+
+BVPS: Book Value Per Share (The "Accounting Value" of one share).
+
+Efficiency: Costs as a percentage of Revenue (Lower is better).
+
+
+```{r , echo=FALSE}
 kable(
-  latest_data %>% select(Ticker, TotalRevenue, NetIncome, ROE),
-  caption = "Key Financials"
+  latest_data %>% 
+    select(Ticker, EPS, BVPS, EfficiencyRatio, DebtToEquity, RevenueGrowth) %>%
+    mutate(
+      EfficiencyRatio = percent(EfficiencyRatio, accuracy=0.1),
+      RevenueGrowth = percent(RevenueGrowth, accuracy=0.1),
+      DebtToEquity = round(DebtToEquity, 2),
+      EPS = dollar(EPS, accuracy=0.01),
+      BVPS = dollar(BVPS, accuracy=0.01)
+    ),
+  caption = "Advanced Financial Ratios Snapshot"
 )
 ```
+Note on Revenue Growth: This represents the percentage change in revenue compared to the previous fiscal year.

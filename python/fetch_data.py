@@ -7,110 +7,121 @@ import os
 # 1. Setup
 TICKERS = ['JPM', 'BAC', 'C', 'WFC']
 DATA_PATH = "data/processed/bank_financials_clean.csv"
-FIG_PATH = "figures/peer_comparison.png"
+FIG_PATH_TREND = "figures/trend_comparison.png"
+FIG_PATH_RISK = "figures/risk_efficiency.png"
 
-# Ensure directories exist
 os.makedirs("data/processed", exist_ok=True)
 os.makedirs("figures", exist_ok=True)
 
-print("--- STARTING PYTHON AUTOMATION ---")
-data = []
+print("--- STARTING PHASE 5: DEEP DIVE ANALYSIS (FIXED) ---")
+all_data = []
 
 # 2. Fetch Data Loop
 for ticker in TICKERS:
-    print(f"Fetching data for {ticker}...")
+    print(f"Fetching advanced data for {ticker}...")
     try:
         stock = yf.Ticker(ticker)
         
-        # Get financials
-        fin = stock.financials.fillna(0)
-        bs = stock.balance_sheet.fillna(0)
+        # Get financials and transpose
+        fin = stock.financials.fillna(0).T
+        bs = stock.balance_sheet.fillna(0).T
         
-        if fin.empty:
-            print(f"⚠️  WARNING: No data for {ticker}. Skipping...")
-            continue
+        merged = fin.join(bs, lsuffix='_fin', rsuffix='_bs')
+        
+        if 'Total Revenue' in merged.columns:
+            merged = merged[merged['Total Revenue'] > 1000000]
+        
+        merged = merged.sort_index().tail(5)
 
-        # --- SMART YEAR SELECTION ---
-        # Find the most recent year where Total Revenue is NOT zero
-        valid_date = None
-        for date in fin.columns:
-            # Check if this column has valid revenue
-            if 'Total Revenue' in fin.index and fin.loc['Total Revenue', date] > 1000000: # Greater than 1M
-                valid_date = date
-                break
-        
-        if valid_date is None:
-            print(f"❌ Error: Found data columns, but all Revenue values were 0 for {ticker}.")
-            continue
+        for date, row in merged.iterrows():
+            year = date.year
             
-        print(f"   -> Found valid data for year: {valid_date.year}")
-        # -----------------------------
+            # --- EXTRACT CORE METRICS ---
+            rev = row.get('Total Revenue', 0)
+            net_income = row.get('Net Income', 0)
+            pretax_income = row.get('Pretax Income', 0)
+            
+            # CRITICAL FIX: Calculate Expenses mathematically
+            # If we can't find "Operating Expense", use (Revenue - Pretax Income)
+            # This is a standard proxy for banks
+            if pretax_income != 0:
+                op_expense = rev - pretax_income
+            else:
+                op_expense = row.get('Operating Expense', row.get('Total Expenses', 0))
+            
+            equity = row.get('Stockholders Equity', row.get('Total Stockholder Equity', 0))
+            liabilities = row.get('Total Liabilities Net Minority Interest', row.get('Total Liabilities', 0))
+            shares = row.get('Basic Average Shares', 1) 
 
-        # Extract Metrics using that valid date
-        rev = fin.loc['Total Revenue', valid_date]
-        net_income = fin.loc['Net Income', valid_date] if 'Net Income' in fin.index else 0
-        
-        # Try to find a matching date in Balance Sheet (or closest one)
-        # We take the first column of BS because BS dates often align with Fin dates
-        # but sometimes differ by a day. We assume closest alignment.
-        bs_date = bs.columns[0] 
-        
-        assets = bs.loc['Total Assets', bs_date] if 'Total Assets' in bs.index else 0
-        
-        # Handle Equity naming
-        equity = 0
-        if 'Stockholders Equity' in bs.index:
-            equity = bs.loc['Stockholders Equity', bs_date]
-        elif 'Total Stockholder Equity' in bs.index:
-            equity = bs.loc['Total Stockholder Equity', bs_date]
-        elif 'Total Equity Gross Minority Interest' in bs.index:
-            equity = bs.loc['Total Equity Gross Minority Interest', bs_date]
+            # --- CALCULATE RATIOS ---
+            roe = net_income / equity if equity > 0 else 0
+            net_margin = net_income / rev if rev > 0 else 0
+            eps = net_income / shares if shares > 0 else 0
+            debt_to_equity = liabilities / equity if equity > 0 else 0
+            
+            # Efficiency Ratio (Should be around 0.50 - 0.70)
+            # Formula: Non-Interest Expense / Revenue. We use our calculated proxy.
+            efficiency_ratio = op_expense / rev if rev > 0 else 0
+            
+            bvps = equity / shares if shares > 0 else 0
 
-        # Calculate Ratios
-        roe = net_income / equity if equity > 0 else 0
-        net_margin = net_income / rev if rev > 0 else 0
-        asset_turnover = rev / assets if assets > 0 else 0
-        
-        data.append({
-            "Ticker": ticker,
-            "Year": valid_date.year,
-            "TotalRevenue": rev,
-            "NetIncome": net_income,
-            "TotalAssets": assets,
-            "StockholdersEquity": equity,
-            "ROE": roe,
-            "NetMargin": net_margin,
-            "AssetTurnover": asset_turnover
-        })
+            all_data.append({
+                "Ticker": ticker,
+                "Year": year,
+                "Revenue": rev,
+                "NetIncome": net_income,
+                "ROE": roe,
+                "NetMargin": net_margin,
+                "EPS": eps,
+                "DebtToEquity": debt_to_equity,
+                "EfficiencyRatio": efficiency_ratio,
+                "BVPS": bvps
+            })
+            
         print(f"✅ Success: {ticker}")
 
     except Exception as e:
         print(f"❌ Error processing {ticker}: {e}")
 
-# 3. Save CSV
-if len(data) > 0:
-    df = pd.DataFrame(data)
+# 3. Save & Chart
+if len(all_data) > 0:
+    df = pd.DataFrame(all_data)
+    df.sort_values(['Ticker', 'Year'], inplace=True)
+    df['RevenueGrowth'] = df.groupby('Ticker')['Revenue'].pct_change()
+    
     df.to_csv(DATA_PATH, index=False)
     print(f"Data saved to {DATA_PATH}")
 
-    # 4. Generate Chart
-    print("Generating charts...")
+    # Trend Chart
+    print("Generating Trend Chart...")
     sns.set_theme(style="whitegrid")
-    fig, axes = plt.subplots(1, 3, figsize=(15, 5))
+    plt.figure(figsize=(10, 6))
+    sns.lineplot(data=df, x="Year", y="ROE", hue="Ticker", marker="o", linewidth=2.5)
+    plt.title("5-Year Profitability Trend (ROE)", fontsize=14)
+    plt.savefig(FIG_PATH_TREND)
+    
+    # Risk Matrix Chart
+    latest_year = df['Year'].max()
+    latest_df = df[df['Year'] == latest_year]
+    
+    print("Generating Risk/Efficiency Chart...")
+    plt.figure(figsize=(10, 6))
+    sns.scatterplot(data=latest_df, x="EfficiencyRatio", y="DebtToEquity", hue="Ticker", s=300)
+    
+    # Add labels with a slight offset so they don't overlap the dots
+    for i in range(latest_df.shape[0]):
+        plt.text(
+            latest_df.EfficiencyRatio.iloc[i]+0.005, 
+            latest_df.DebtToEquity.iloc[i], 
+            latest_df.Ticker.iloc[i],
+            size='medium', color='black', weight='semibold'
+        )
 
-    sns.barplot(ax=axes[0], x="Ticker", y="ROE", data=df, hue="Ticker", palette="Reds", legend=False)
-    axes[0].set_title("Return on Equity (ROE)")
-
-    sns.barplot(ax=axes[1], x="Ticker", y="NetMargin", data=df, hue="Ticker", palette="Blues", legend=False)
-    axes[1].set_title("Net Profit Margin")
-
-    sns.barplot(ax=axes[2], x="Ticker", y="AssetTurnover", data=df, hue="Ticker", palette="Greens", legend=False)
-    axes[2].set_title("Asset Turnover")
-
-    plt.tight_layout()
-    plt.savefig(FIG_PATH)
-    print(f"Chart saved to {FIG_PATH}")
+    plt.title(f"Risk vs. Efficiency Matrix ({latest_year})", fontsize=14)
+    plt.xlabel("Efficiency Ratio (Lower is Better)")
+    plt.ylabel("Debt-to-Equity (Leverage)")
+    plt.grid(True)
+    plt.savefig(FIG_PATH_RISK)
+    print("All charts generated.")
 else:
-    print("❌ CRITICAL: No valid data fetched.")
-
-print("--- PYTHON AUTOMATION COMPLETE ---")
+    print("❌ CRITICAL: No data fetched.")
